@@ -1,0 +1,8 @@
+{
+  "name": "ふくおかの足音",
+  "short_name": "足音",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f4f2",
+  "theme_color": "#f4f4f2"
+}

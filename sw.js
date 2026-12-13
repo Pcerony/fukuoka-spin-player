@@ -1,9 +1,9 @@
-const VERSION = '20261213-2';
+const VERSION = '20261213-3';
 const PREFIX = 'fukuoka-spin-shell-';
 const CACHE = PREFIX + VERSION;
 const scope = self.registration.scope;
 const index = new URL('index.html', scope).href;
-const assets = ['style.css', 'dome-map.svg', 'record-artwork.png', 'main.mjs', 'offline.mjs', 'player.mjs', 'cloud.mjs', 'motion.mjs', 'title-serif.woff2']
+const assets = ['app.webmanifest', 'style.css', 'dome-map.svg', 'record-artwork.png', 'main.mjs', 'offline.mjs', 'player.mjs', 'cloud.mjs', 'motion.mjs', 'title-serif.woff2']
   .map(file => new URL(file + '?v=' + VERSION, scope).href);
 
 self.addEventListener('install', event => {

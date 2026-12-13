@@ -1,7 +1,7 @@
-import { makePlayer } from './player.mjs?v=20261213-2';
-import { list, loadBytes } from './cloud.mjs?v=20261213-2';
-import { PACK_SIZE, preparePack } from './offline.mjs?v=20261213-2';
-import { makeCompensator, makeSpinDetector, parseSpinOptions, rotationMagnitude } from './motion.mjs?v=20261213-2';
+import { makePlayer } from './player.mjs?v=20261213-3';
+import { list, loadBytes } from './cloud.mjs?v=20261213-3';
+import { PACK_SIZE, preparePack } from './offline.mjs?v=20261213-3';
+import { makeStabilizer, makeSpinDetector, parseSpinOptions, rotationMagnitude } from './motion.mjs?v=20261213-3';
 
 const deck = document.querySelector('.player');
 const button = document.querySelector('.enable');
@@ -10,7 +10,7 @@ const setup = document.querySelector('.setup');
 const disc = document.querySelector('.stabilized');
 const progress = document.querySelector('.progress');
 const announcement = document.querySelector('.announcement');
-const compensate = makeCompensator();
+const stabilizer = makeStabilizer();
 const idleDialog = document.querySelector('.idle-dialog');
 const activate = document.querySelector('.activate');
 const params = new URLSearchParams(location.search);
@@ -126,10 +126,20 @@ const player = makePlayer({
   state,
 });
 
-function sampleMotion({rotationRate, timeStamp}) {
+function renderAngle(angle) {
+  disc.setAttribute('transform', 'rotate(' + angle + ' 500 500)');
+}
+
+function sampleOrientation({alpha}) {
   if (document.hidden || idleDialog.open) return;
-  const angle = compensate(rotationRate?.alpha, timeStamp);
-  disc.setAttribute('style', 'transform: rotate(' + angle + 'deg)');
+  renderAngle(stabilizer.orient(alpha, performance.now()));
+}
+
+function sampleMotion({rotationRate}) {
+  if (document.hidden || idleDialog.open) return;
+  const now = performance.now();
+  const angle = stabilizer.motion(rotationRate, now);
+  renderAngle(angle);
   if (spin(rotationRate)) {
     spinCount++;
     lastActivity = Date.now();
@@ -138,7 +148,7 @@ function sampleMotion({rotationRate, timeStamp}) {
   }
   if (debug) {
     const magnitude = rotationMagnitude(rotationRate);
-    debug.textContent = `${magnitude === null ? '—' : Math.round(magnitude)} °/s · ${spinCount} triggers`;
+    debug.textContent = `${magnitude === null ? '—' : Math.round(magnitude)} °/s · ${spinCount} triggers · ${stabilizer.source(now)} ${Math.round(angle % 360)}°`;
   }
 }
 
@@ -190,7 +200,7 @@ function resumeAudio() {
 function checkIdle() {
   if (!pack || idleDialog.open || document.hidden || !audioNeedsResume()) return;
   if (['playing', 'loading'].includes(deck.dataset.state) || Date.now() - lastActivity < IDLE_MS) return;
-  compensate(null);
+  stabilizer.reset();
   spin(null);
   idleDialog.showModal();
 }
@@ -208,7 +218,7 @@ idleDialog.addEventListener('click', event => {
 idleDialog.addEventListener('cancel', event => event.preventDefault());
 document.addEventListener('pointerdown', () => { lastActivity = Date.now(); });
 document.addEventListener('visibilitychange', () => {
-  compensate(null);
+  stabilizer.reset();
   spin(null);
   if (document.hidden) return;
   resumeAudio();
@@ -217,6 +227,31 @@ document.addEventListener('visibilitychange', () => {
 });
 
 setup.addEventListener('cancel', event => event.preventDefault());
+const expand = document.querySelector('.fullscreen');
+const guide = document.querySelector('.guide');
+function syncScreen() {
+  const active = Boolean(document.fullscreenElement);
+  expand.hidden = !active && (navigator.standalone || window.matchMedia?.('(display-mode: standalone)').matches);
+  expand.title = active ? '全画面を終了' : '全画面';
+  expand.setAttribute('aria-label', expand.title);
+  expand.setAttribute('aria-pressed', String(active));
+  void holdScreen();
+}
+expand.addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else if (document.fullscreenEnabled) await document.documentElement.requestFullscreen();
+    else guide.showModal();
+  } catch {
+    if (!document.fullscreenElement) guide.showModal();
+  }
+});
+document.addEventListener('fullscreenchange', syncScreen);
+syncScreen();
+for (const axis of ['x', 'y']) {
+  const offset = Number(params.get(axis));
+  if (offset && Math.abs(offset) <= 80) deck.style.setProperty('--' + axis, offset + 'px');
+}
 setup.showModal();
 if (!window.isSecureContext) {
   button.hidden = true;
@@ -254,6 +289,7 @@ button.addEventListener('click', async () => {
     navigator.storage?.persist?.().catch(() => {});
     button.hidden = true;
     void holdScreen();
+    window.addEventListener('deviceorientation', sampleOrientation);
     window.addEventListener('devicemotion', sampleMotion);
     setup.close();
     setInterval(checkIdle, 1000);
