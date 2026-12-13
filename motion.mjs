@@ -1,0 +1,53 @@
+const defaults = {threshold: 180, sustainMs: 250, cooldownMs: 1500};
+const MAX_SAMPLE_GAP_MS = 150;
+
+export function parseSpinOptions(params) {
+  function read(key, fallback, allowZero = false) {
+    const raw = params.get(key)?.trim();
+    const value = Number(raw);
+    return raw && Number.isFinite(value) && (allowZero ? value >= 0 : value > 0)
+      ? value : fallback;
+  }
+  return {
+    threshold: read('spin', defaults.threshold),
+    sustainMs: read('sustain', defaults.sustainMs),
+    cooldownMs: read('cooldown', defaults.cooldownMs, true),
+  };
+}
+
+export function rotationMagnitude(rate) {
+  const axes = [rate?.alpha, rate?.beta, rate?.gamma].filter(Number.isFinite);
+  return axes.length ? Math.hypot(...axes) : null;
+}
+
+export function makeSpinDetector({
+  threshold = defaults.threshold,
+  sustainMs = defaults.sustainMs,
+  cooldownMs = defaults.cooldownMs,
+  now = () => performance.now(),
+} = {}) {
+  const releaseThreshold = threshold * 0.6;
+  let startedAt, lastSampleAt;
+  let released = true;
+  let cooldownUntil = -Infinity;
+
+  return rate => {
+    const magnitude = rotationMagnitude(rate);
+    const time = now();
+    if (time - lastSampleAt > MAX_SAMPLE_GAP_MS) startedAt = undefined;
+    lastSampleAt = time;
+
+    if (magnitude !== null && magnitude < releaseThreshold) released = true;
+    if (magnitude === null || magnitude < threshold || !released || time < cooldownUntil) {
+      startedAt = undefined;
+      return false;
+    }
+    startedAt ??= time;
+    if (time - startedAt < sustainMs) return false;
+
+    startedAt = undefined;
+    released = false;
+    cooldownUntil = time + cooldownMs;
+    return true;
+  };
+}
