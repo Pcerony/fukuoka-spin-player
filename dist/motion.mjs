@@ -66,3 +66,35 @@ export function makeCompensator() {
     return angle;
   };
 }
+
+// Heading is relative to the initial pose, not magnetic north. Keep integrating
+// rate samples so a delayed or frozen heading can hand off without a jump.
+export function makeStabilizer() {
+  const integrate = makeCompensator();
+  let angle = 0, reference, heading, changed = -Infinity, gyro = 0;
+  return {
+    reset() {
+      reference = heading = undefined;
+      changed = -Infinity;
+      integrate(null);
+    },
+    orient(alpha, now) {
+      if (!Number.isFinite(alpha) || alpha === heading) return angle;
+      reference ??= alpha - angle;
+      heading = alpha;
+      changed = now;
+      const delta = alpha - reference - angle;
+      angle += delta - 360 * Math.round(delta / 360);
+      return angle;
+    },
+    motion(rate, now) {
+      const {alpha, gamma} = rate ?? {};
+      const axis = Math.abs(gamma ?? 0) > Math.abs(alpha ?? 0) ? gamma : alpha;
+      const next = integrate(axis, now);
+      if (now - changed > 90) angle += next - gyro;
+      gyro = next;
+      return angle;
+    },
+    source(now) { return now - changed <= 90 ? 'heading' : 'gyro'; },
+  };
+}

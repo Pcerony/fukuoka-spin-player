@@ -15,13 +15,27 @@ body { margin: 0; }
 @media (orientation: portrait) {
   .scene { transform: scale(1.25); }
 }
-.stabilized { transform-origin: 500px 500px; }
+.map { transform: translate(var(--x, 0px), var(--y, 0px)); }
+.fullscreen {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 8px);
+  right: calc(env(safe-area-inset-right) + 12px);
+  width: 44px;
+  height: 44px;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+  background: #ffffffb8;
+}
+.fullscreen[aria-pressed="true"] path:first-child,
+.fullscreen[aria-pressed="false"] path:last-child { display: none; }
+.guide button { padding: 1rem; }
 .ring { opacity: 0; transition: opacity .3s; fill: #222; font: 600 17px system-ui, sans-serif; }
 .ring text { paint-order: stroke; stroke: #fff; stroke-width: 2.5px; stroke-linejoin: round; }
 .player[data-state="playing"] .ring { opacity: 1; }
 .announcement[data-error] { position: absolute; bottom: 3rem; background: #fafaf8; text-align: center; padding: .75rem; }
 .announcement:not([data-error]) { position: absolute; clip-path: inset(50%); }
-.attribution { position: absolute; right: .35rem; bottom: .25rem; padding: .15rem .3rem; font-size: .7rem; color: #454545; background: #fffd; }
+.attribution { position: absolute; right: max(.35rem, env(safe-area-inset-right)); bottom: max(.25rem, env(safe-area-inset-bottom)); padding: .15rem .3rem; font-size: .7rem; color: #454545; background: #fffd; }
 .motion-debug {
   position: absolute;
   top: calc(max(.9rem, env(safe-area-inset-top)) + 2.5rem);
@@ -36,7 +50,7 @@ button[hidden], p:empty { display: none; }
 button:disabled { display: none; }
 p { margin: 0; padding: 1rem; text-align: center; }
 .setup::backdrop { background: #34343465; }
-.setup, .idle-dialog {
+.guide, .setup, .idle-dialog {
   width: min(calc(100% - 2rem), 29rem);
   max-width: none;
   padding: 0;

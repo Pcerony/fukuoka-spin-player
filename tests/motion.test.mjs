@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {makeCompensator, makeSpinDetector, parseSpinOptions, rotationMagnitude} from '../dist/motion.mjs';
+import {makeStabilizer, makeCompensator, makeSpinDetector, parseSpinOptions, rotationMagnitude} from '../dist/motion.mjs';
 
 function detector(options = {}) {
   let time = 0;
@@ -79,4 +79,24 @@ test('signed compensation follows slow and reverse rotation without bridging gap
   assert.equal(angle(200, 900), 0);
   angle(null);
   assert.equal(angle(200, 950), 0);
+});
+
+test('heading follows repeated turns, reverse crossings and foreground rebase', () => {
+  const s = makeStabilizer();
+  for (let i = 0; i <= 1800; i++) {
+    assert.equal(s.orient((350 + i * 3) % 360, i * 16), i * 3);
+    assert.equal(s.motion({gamma: -200}, i * 16), i * 3);
+  }
+  assert.equal(s.orient(340, 29000), 5390);
+  s.reset();
+  assert.equal(s.orient(120, 30000), 5390);
+});
+
+test('frozen orientation falls back to dominant rate and resyncs without double rotation', () => {
+  const s = makeStabilizer();
+  s.orient(10, 0);
+  s.motion({alpha: 0, gamma: 200}, 0);
+  s.orient(10, 100);
+  assert.equal(s.motion({alpha: 0, gamma: 200}, 100), 20);
+  assert.equal(s.orient(32, 110), 22);
 });
