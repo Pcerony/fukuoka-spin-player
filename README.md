@@ -5,8 +5,10 @@ A standalone exhibition audio player, independent of the Android NFC player. Int
 ## Use on iPhone
 
 1. Open the HTTPS page in a regular Safari tab. Tap **Enable motion** and allow motion access.
-2. Stay online until the first download of 18 recordings finishes and the enable button disappears.
+2. Stay online until the first download of 36 recordings finishes and the enable button disappears.
 3. When **スマホを回してください / Spin the phone** is shown, give the phone a deliberate twist. Let it slow down before spinning again. A new spin interrupts the current recording and picks a different one.
+
+Double-tap the center record to open the [3D sound map](https://voice.heisei.space/#/map).
 
 If you deny access, tap **Enable motion** again. If Safari no longer prompts, review the site's motion permissions and reopen the page. After the first setup, reopen the same URL in the same Safari profile and tap **Enable motion** to play offline. Clearing website data or Safari evicting it removes the offline pack.
 

@@ -1,4 +1,4 @@
-const VERSION = '20261213-3';
+const VERSION = '20261213-4';
 const PREFIX = 'fukuoka-spin-shell-';
 const CACHE = PREFIX + VERSION;
 const scope = self.registration.scope;

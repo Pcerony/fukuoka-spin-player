@@ -24,7 +24,7 @@ async function app(t, {denied = false, permissionApi = true, storage = new Map()
   const document = new Element();
   const location = new URL('https://example.com/?debug=1');
   const calls = [];
-  const entries = Array.from({length: 18}, (_, id) => ({id: String(id), token: id}));
+  const entries = Array.from({length: 36}, (_, id) => ({id: String(id), token: id}));
   let gesture = false, time = 0, context, source, idle, motionTimeout;
   document.createElement = () => new Element();
   document.querySelector('.player').dataset.state = 'off';
@@ -187,11 +187,11 @@ test('a browser without usable motion samples gets bilingual phone guidance and 
 
 test('a fresh session can spin and play after reopening the prepared pack offline', async t => {
   const storage = new Map();
-  await t.test('first open downloads 18 recordings into its own cache', async t => {
+  await t.test('first open downloads 36 recordings into its own cache', async t => {
     const page = await app(t, {storage});
     await page.enable();
     assert.ok(page.calls.includes('fetch'));
-    assert.equal(storage.get('fukuoka-spin-audio-v1:https://example.com/')?.size, 19);
+    assert.equal(storage.get('fukuoka-spin-audio-v1:https://example.com/')?.size, 37);
   });
   await t.test('offline reopen uses the saved recordings without a network request', async t => {
     const page = await app(t, {storage, offline: true});

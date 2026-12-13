@@ -4,16 +4,16 @@ import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { preparePack } from '../dist/offline.mjs';
 
-test('downloads 18 recordings and reopens them offline without static Response.json', async t => {
+test('downloads 36 recordings and reopens them offline without static Response.json', async t => {
   t.mock.method(Response, 'json', () => assert.fail('not available on older Safari'));
   const cache = new Map();
   const storage = {match: async key => cache.get(key)?.clone(), put: async (key, value) => cache.set(key, value)};
-  const catalog = Array.from({length: 25}, (_, i) => ({id: String(i), token: 'fixture'}));
+  const catalog = Array.from({length: 45}, (_, i) => ({id: String(i), token: 'fixture'}));
   const list = async () => catalog;
   const load = async () => new Uint8Array([1, 2, 3]).buffer;
   const pack = await preparePack(storage, 'https://example.com/player/', {list, load});
-  assert.equal(pack.entries.length, 18);
-  assert.equal(cache.size, 19);
+  assert.equal(pack.entries.length, 36);
+  assert.equal(cache.size, 37);
   const fail = () => { throw Error('No internet'); };
   const reopened = await preparePack(storage, 'https://example.com/player/', {list: fail, load: fail});
   assert.deepEqual(reopened.entries, pack.entries);
@@ -22,7 +22,7 @@ test('downloads 18 recordings and reopens them offline without static Response.j
 
 test('enriches a legacy offline pack without redownloading audio', async () => {
   const scope = 'https://example.com/player/';
-  const entries = Array.from({length: 18}, (_, i) => ({id: String(i)}));
+  const entries = Array.from({length: 36}, (_, i) => ({id: String(i)}));
   const records = new Map(entries.map(({id}) => [scope + '.offline-audio/' + id, new Response('audio')]));
   records.set(scope + '.offline-audio/manifest', Response.json(entries));
   const cache = {match: async key => records.get(key)?.clone(), put: async (key, value) => records.set(key, value)};
@@ -50,7 +50,7 @@ test('the service worker caches motion and serves the shell for an offline tuned
   runInNewContext(await readFile(new URL('sw.js', dist), 'utf8'), {
     URL, Request,
     caches: {open: async name => {
-      assert.equal(name, 'fukuoka-spin-shell-20261213-3');
+      assert.equal(name, 'fukuoka-spin-shell-20261213-4');
       return cache;
     }},
     fetch: async () => { throw Error('Offline'); },
@@ -71,4 +71,21 @@ test('the service worker caches motion and serves the shell for an offline tuned
   }));
   assert.equal((await requestOffline({mode: 'navigate', url: scope + '?spin=200'})).toString(), index);
   assert.match((await requestOffline({url: motion.href})).toString(), /export function makeSpinDetector/);
+});
+
+test('legacy pack stays usable offline and downloads only the missing 18 online', async () => {
+  const scope = 'https://example.com/';
+  const entries = Array.from({length: 36}, (_, i) => ({id: String(i)}));
+  const data = new Map(entries.slice(0, 18).map(({id}) => [scope + '.offline-audio/' + id, new Response('audio')]));
+  data.set(scope + '.offline-audio/manifest', new Response(JSON.stringify(entries.slice(0, 18))));
+  const cache = {match: async key => data.get(key)?.clone(), put: async (key, value) => data.set(key, value)};
+  const old = await preparePack(cache, scope, {list: async () => { throw Error('offline'); }});
+  assert.equal(old.entries.length, 18);
+  let downloads = 0;
+  const upgraded = await preparePack(cache, scope, {
+    list: async () => entries,
+    load: async () => { downloads++; return Uint8Array.of(1); },
+  });
+  assert.equal(downloads, 18);
+  assert.equal(upgraded.entries.length, 36);
 });

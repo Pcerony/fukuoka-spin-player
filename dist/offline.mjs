@@ -1,4 +1,4 @@
-export const PACK_SIZE = 18;
+export const PACK_SIZE = 36;
 const metadata = ({id, categoryCode, createdAt, durationSeconds}) => ({
   id, categoryCode: categoryCode ?? null, createdAt: createdAt ?? null, durationSeconds: durationSeconds ?? null,
 });
@@ -11,24 +11,32 @@ export async function preparePack(cache, scope, {list, load, progress = () => {}
   const path = id => new URL('.offline-audio/' + encodeURIComponent(id), scope).href;
   const stored = await cache.match(manifest);
   let entries = stored ? await stored.json() : [];
-  if (entries.length !== PACK_SIZE || !(await Promise.all(entries.map(({id}) => cache.match(path(id))))).every(Boolean)) {
-    const candidates = (await list()).sort((a, b) => a.id.localeCompare(b.id));
-    entries = [];
-    progress(0);
-    for (const entry of candidates) {
-      const url = path(entry.id);
-      if (!(await cache.match(url))) {
-        let bytes;
-        try { bytes = await load(entry); } catch { continue; }
-        if (!bytes.byteLength) continue;
-        await cache.put(url, new Response(bytes));
+  const intact = entries.length > 0 && (await Promise.all(entries.map(({id}) => cache.match(path(id))))).every(Boolean);
+  if (!intact || entries.length !== PACK_SIZE) {
+    const previous = entries;
+    try {
+      const candidates = (await list()).sort((a, b) => a.id.localeCompare(b.id));
+      entries = [];
+      progress(0);
+      for (const entry of candidates) {
+        const url = path(entry.id);
+        if (!(await cache.match(url))) {
+          let bytes;
+          try { bytes = await load(entry); } catch { continue; }
+          if (!bytes.byteLength) continue;
+          await cache.put(url, new Response(bytes));
+        }
+        entries.push(metadata(entry));
+        progress(entries.length);
+        if (entries.length === PACK_SIZE) break;
       }
-      entries.push(metadata(entry));
-      progress(entries.length);
-      if (entries.length === PACK_SIZE) break;
+      if (entries.length !== PACK_SIZE) throw Error('Offline audio pack incomplete');
+      await cache.put(manifest, manifestResponse(entries));
+    } catch (error) {
+      // Never replace a complete legacy pack with a partial download.
+      if (!intact || previous.length !== 18) throw error;
+      entries = previous;
     }
-    if (entries.length !== PACK_SIZE) throw Error('Offline audio pack incomplete');
-    await cache.put(manifest, manifestResponse(entries));
   } else if (entries.some(entry => !Object.hasOwn(entry, 'createdAt'))) {
     const catalog = await list().catch(() => null);
     if (catalog) {
