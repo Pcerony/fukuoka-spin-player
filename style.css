@@ -71,3 +71,17 @@ p { margin: 0; padding: 1rem; text-align: center; }
 }
 .activate [lang="en"] { font-size: 1rem; font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .ring { transition: none; } }
+.map-link {
+  position: absolute;
+  top: calc(50% + var(--y, 0px));
+  left: calc(50% + var(--x, 0px));
+  transform: translate(-50%, -50%);
+  width: 18.24dvmax;
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 50%;
+  touch-action: manipulation;
+}
+@media (orientation: portrait) {
+  .map-link { width: 20dvmax; }
+}

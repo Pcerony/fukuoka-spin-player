@@ -1,7 +1,7 @@
-import { makePlayer } from './player.mjs?v=20261213-3';
-import { list, loadBytes } from './cloud.mjs?v=20261213-3';
-import { PACK_SIZE, preparePack } from './offline.mjs?v=20261213-3';
-import { makeStabilizer, makeSpinDetector, parseSpinOptions, rotationMagnitude } from './motion.mjs?v=20261213-3';
+import { makePlayer } from './player.mjs?v=20261213-4';
+import { list, loadBytes } from './cloud.mjs?v=20261213-4';
+import { PACK_SIZE, preparePack } from './offline.mjs?v=20261213-4';
+import { makeStabilizer, makeSpinDetector, parseSpinOptions, rotationMagnitude } from './motion.mjs?v=20261213-4';
 
 const deck = document.querySelector('.player');
 const button = document.querySelector('.enable');
@@ -227,6 +227,19 @@ document.addEventListener('visibilitychange', () => {
 });
 
 setup.addEventListener('cancel', event => event.preventDefault());
+let firstTap;
+document.querySelector('.map-link').addEventListener('click', event => {
+  // Keyboard and assistive technology send a single activation with detail 0.
+  const now = performance.now();
+  if (event.detail === 0 || (firstTap && now - firstTap.time <= 400 &&
+      Math.hypot(event.clientX - firstTap.x, event.clientY - firstTap.y) <= 36)) {
+    firstTap = undefined;
+    location.assign('https://voice.heisei.space/#/map');
+    return;
+  }
+  firstTap = {time: now, x: event.clientX, y: event.clientY};
+});
+
 const expand = document.querySelector('.fullscreen');
 const guide = document.querySelector('.guide');
 function syncScreen() {
