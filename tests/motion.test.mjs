@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {makeSpinDetector, parseSpinOptions, rotationMagnitude} from '../dist/motion.mjs';
+import {makeCompensator, makeSpinDetector, parseSpinOptions, rotationMagnitude} from '../dist/motion.mjs';
 
 function detector(options = {}) {
   let time = 0;
@@ -68,4 +68,15 @@ test('missing or invalid overrides leave the defaults intact', () => {
   assert.deepEqual(parseSpinOptions(new URLSearchParams()), defaults);
   assert.deepEqual(parseSpinOptions(new URLSearchParams('spin=-5&sustain=0&cooldown=')), defaults);
   assert.deepEqual(parseSpinOptions(new URLSearchParams('spin=Infinity&sustain=NaN&cooldown=-1')), defaults);
+});
+
+test('signed compensation follows slow and reverse rotation without bridging gaps', () => {
+  const angle = makeCompensator();
+  assert.equal(angle(90, 0), 0);
+  assert.equal(angle(90, 100), 9);
+  assert.equal(angle(-90, 200), 9);
+  assert.equal(angle(-90, 300), 0);
+  assert.equal(angle(200, 900), 0);
+  angle(null);
+  assert.equal(angle(200, 950), 0);
 });

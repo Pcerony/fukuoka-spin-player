@@ -62,6 +62,7 @@ async function app(t, {denied = false, permissionApi = true, storage = new Map()
   const setTimer = globalThis.setTimeout;
   const globals = {
     window, document, location, AudioContext: Audio,
+    requestAnimationFrame: () => 1, cancelAnimationFrame() {},
     navigator: {
       serviceWorker: {register: async () => calls.push('register'), ready: Promise.resolve()},
       wakeLock: {request: async type => {
@@ -131,7 +132,8 @@ async function app(t, {denied = false, permissionApi = true, storage = new Map()
 test('one gesture grants permissions and unlocks audio; a second spin interrupts playback', async t => {
   const page = await app(t);
   await page.enable();
-  assert.match(page.element('[role="status"]').textContent, /Spin the phone/);
+  assert.equal(page.element('.setup').open, false);
+  assert.match(page.element('.announcement').textContent, /Spin the phone/);
   assert.deepEqual(page.calls.slice(0, 6), ['gesture resume', 'silent', 'Motion', 'Orientation', 'wake lock', 'register']);
   await page.spin(0, 250);
   await page.spin(300, 300, 0);
@@ -147,6 +149,9 @@ test('one gesture grants permissions and unlocks audio; a second spin interrupts
 
   page.finish();
   page.idle(125000);
+  assert.ok(!page.element('.idle-dialog').open);
+  page.context().state = 'suspended';
+  page.idle(126000);
   assert.equal(page.element('.idle-dialog').open, true);
   page.context().state = 'suspended';
   await page.click('.activate');
