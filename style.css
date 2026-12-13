@@ -17,6 +17,7 @@ body { margin: 0; }
 }
 .stabilized { transform-origin: 500px 500px; }
 .ring { opacity: 0; transition: opacity .3s; fill: #222; font: 600 17px system-ui, sans-serif; }
+.ring text { paint-order: stroke; stroke: #fff; stroke-width: 2.5px; stroke-linejoin: round; }
 .player[data-state="playing"] .ring { opacity: 1; }
 .announcement[data-error] { position: absolute; bottom: 3rem; background: #fafaf8; text-align: center; padding: .75rem; }
 .announcement:not([data-error]) { position: absolute; clip-path: inset(50%); }

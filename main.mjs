@@ -1,7 +1,7 @@
-import { makePlayer } from './player.mjs?v=20261213-1';
-import { list, loadBytes } from './cloud.mjs?v=20261213-1';
-import { PACK_SIZE, preparePack } from './offline.mjs?v=20261213-1';
-import { makeCompensator, makeSpinDetector, parseSpinOptions, rotationMagnitude } from './motion.mjs?v=20261213-1';
+import { makePlayer } from './player.mjs?v=20261213-2';
+import { list, loadBytes } from './cloud.mjs?v=20261213-2';
+import { PACK_SIZE, preparePack } from './offline.mjs?v=20261213-2';
+import { makeCompensator, makeSpinDetector, parseSpinOptions, rotationMagnitude } from './motion.mjs?v=20261213-2';
 
 const deck = document.querySelector('.player');
 const button = document.querySelector('.enable');
