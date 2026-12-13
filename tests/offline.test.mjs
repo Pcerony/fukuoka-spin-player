@@ -50,7 +50,7 @@ test('the service worker caches motion and serves the shell for an offline tuned
   runInNewContext(await readFile(new URL('sw.js', dist), 'utf8'), {
     URL, Request,
     caches: {open: async name => {
-      assert.equal(name, 'fukuoka-spin-shell-20261213-1');
+      assert.equal(name, 'fukuoka-spin-shell-20261213-2');
       return cache;
     }},
     fetch: async () => { throw Error('Offline'); },
