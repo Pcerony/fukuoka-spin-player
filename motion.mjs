@@ -51,3 +51,18 @@ export function makeSpinDetector({
     return true;
   };
 }
+
+// Positive device Z rotation is counterclockwise; positive CSS rotation is clockwise.
+export function makeCompensator() {
+  let angle = 0, last, previous = 0;
+  return (alpha, time) => {
+    const dt = time - last;
+    const rate = Number.isFinite(alpha) && Math.abs(alpha) > 0.6 ? alpha : 0;
+    if (Number.isFinite(alpha) && dt > 0 && dt <= MAX_SAMPLE_GAP_MS) {
+      angle += (previous + rate) * dt / 2000;
+    }
+    previous = rate;
+    last = Number.isFinite(alpha) ? time : undefined;
+    return angle;
+  };
+}

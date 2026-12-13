@@ -1,14 +1,16 @@
 import { makePlayer } from './player.mjs?v=20261213-1';
 import { list, loadBytes } from './cloud.mjs?v=20261213-1';
 import { PACK_SIZE, preparePack } from './offline.mjs?v=20261213-1';
-import { makeSpinDetector, parseSpinOptions, rotationMagnitude } from './motion.mjs?v=20261213-1';
+import { makeCompensator, makeSpinDetector, parseSpinOptions, rotationMagnitude } from './motion.mjs?v=20261213-1';
 
 const deck = document.querySelector('.player');
 const button = document.querySelector('.enable');
 const status = document.querySelector('[role="status"]');
-const fullscreen = document.querySelector('.fullscreen');
-const track = document.querySelector('.track');
-const pause = document.querySelector('.pause');
+const setup = document.querySelector('.setup');
+const disc = document.querySelector('.stabilized');
+const progress = document.querySelector('.progress');
+const announcement = document.querySelector('.announcement');
+const compensate = makeCompensator();
 const idleDialog = document.querySelector('.idle-dialog');
 const activate = document.querySelector('.activate');
 const params = new URLSearchParams(location.search);
@@ -23,7 +25,7 @@ const japanDate = new Intl.DateTimeFormat('ja-JP', {timeZone: 'Asia/Tokyo'});
 const scope = new URL('./', location.href).href;
 let lastActivity = Date.now(), spinCount = 0;
 let pack, wakeLock, wakePending, keepAwake = false;
-let context, actualDuration, contextTransition;
+let context, startedAt, frame;
 
 async function holdScreen() {
   if (!keepAwake || wakePending || !navigator.wakeLock || document.hidden || (wakeLock && !wakeLock.released)) return;
@@ -36,24 +38,6 @@ async function holdScreen() {
   } finally {
     wakePending = false;
   }
-}
-
-if (document.fullscreenEnabled) {
-  fullscreen.hidden = false;
-  document.addEventListener('fullscreenchange', () => {
-    const expanded = Boolean(document.fullscreenElement);
-    fullscreen.setAttribute('aria-pressed', String(expanded));
-    fullscreen.title = expanded ? '全画面を終了' : '全画面';
-    void holdScreen();
-  });
-  fullscreen.addEventListener('click', async () => {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await document.documentElement.requestFullscreen();
-    } catch {
-      fullscreen.title = '全画面に切り替えられませんでした';
-    }
-  });
 }
 
 async function setupOffline() {
@@ -95,72 +79,57 @@ function bilingual(element, jaText, enText) {
   element.replaceChildren(ja, document.createElement('br'), en);
 }
 
-function spinPrompt() {
-  bilingual(status, 'スマホを回してください', 'Spin the phone');
-}
-
-const labels = {
-  loading: '読み込み中', playing: '再生中', empty: '再生できる録音がありません',
-};
 function state(value, entry) {
-  if (value !== deck.dataset.state) lastActivity = Date.now();
+  lastActivity = Date.now();
   deck.dataset.state = value;
-  track.hidden = value !== 'playing' && value !== 'paused';
-  status.toggleAttribute('data-transport', value === 'playing');
-  if (value === 'ready' || value === 'paused') {
-    spinPrompt();
-  } else if (value === 'error') {
-    bilingual(status, '再生できませんでした。もう一度スマホを回してください。', 'Playback failed. Spin the phone again.');
-  } else {
-    status.textContent = labels[value];
+  announcement.toggleAttribute('data-error', value === 'error' || value === 'empty');
+  if (frame) cancelAnimationFrame(frame);
+  if (value === 'error' || value === 'empty') {
+    bilingual(announcement, 'もう一度スマホを回してください', 'Spin again');
+    if (audioNeedsResume() && !idleDialog.open) idleDialog.showModal();
+    return;
   }
-  if (entry) {
-    const date = Date.parse(entry.createdAt);
-    const seconds = Math.round(entry.durationSeconds ?? actualDuration);
-    track.querySelector('.theme').textContent = themes[entry.categoryCode] ?? 'テーマ未設定';
-    track.querySelector('.date').textContent = Number.isFinite(date) ? japanDate.format(date) : '日付不明';
-    track.querySelector('.duration').textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  if (!entry) {
+    bilingual(announcement, 'スマホを回してください', 'Spin the phone');
+    return;
   }
-  pause.title = value === 'paused' ? '再開' : '一時停止';
-  pause.setAttribute('aria-label', pause.title);
+  const theme = themes[entry.categoryCode] ?? 'テーマ未設定';
+  const date = Date.parse(entry.createdAt);
+  document.querySelector('.theme').textContent = theme;
+  document.querySelector('.date').textContent = Number.isFinite(date) ? japanDate.format(date) : '';
+  announcement.textContent = '再生中 ' + theme;
 }
 
 const audioNeedsResume = () => ['suspended', 'interrupted'].includes(context.state);
 const player = makePlayer({
   list: async () => pack.entries,
   load: async entry => {
-    await contextTransition;
     if (audioNeedsResume()) await context.resume();
     return context.decodeAudioData(await pack.load(entry));
   },
   start(buffer, finish) {
     if (context.state !== 'running') throw Error('Audio suspended');
     const source = context.createBufferSource();
-    actualDuration = buffer.duration;
+    startedAt = context.currentTime;
     source.buffer = buffer;
     source.connect(context.destination);
     source.onended = () => { source.disconnect(); finish(); };
     source.start();
+    function draw() {
+      const fraction = Math.min(1, (context.currentTime - startedAt) / buffer.duration);
+      progress.setAttribute('stroke-dashoffset', String(1 - fraction));
+      if (fraction < 1) frame = requestAnimationFrame(draw);
+    }
+    draw();
     return () => { source.onended = null; source.stop(); source.disconnect(); };
   },
   state,
 });
 
-pause.addEventListener('click', async () => {
-  const current = deck.dataset.state;
-  if (current !== 'paused' && current !== 'playing') return;
-  pause.disabled = true;
-  try {
-    contextTransition = (current === 'paused' ? context.resume() : context.suspend()).catch(() => false);
-    if (await contextTransition === false) return;
-    if (deck.dataset.state === current) state(current === 'paused' ? 'playing' : 'paused');
-  } finally {
-    pause.disabled = false;
-  }
-});
-
-function sampleMotion({rotationRate}) {
+function sampleMotion({rotationRate, timeStamp}) {
   if (document.hidden || idleDialog.open) return;
+  const angle = compensate(rotationRate?.alpha, timeStamp);
+  disc.setAttribute('style', 'transform: rotate(' + angle + 'deg)');
   if (spin(rotationRate)) {
     spinCount++;
     lastActivity = Date.now();
@@ -211,14 +180,17 @@ async function unlockAudio() {
 }
 
 function resumeAudio() {
-  if (pack && deck.dataset.state !== 'paused' && audioNeedsResume()) {
-    void context.resume().catch(() => {});
+  if (pack && audioNeedsResume()) {
+    void context.resume().catch(() => {
+      if (!document.hidden && !idleDialog.open) idleDialog.showModal();
+    });
   }
 }
 
 function checkIdle() {
-  if (!pack || idleDialog.open || document.hidden) return;
+  if (!pack || idleDialog.open || document.hidden || !audioNeedsResume()) return;
   if (['playing', 'loading'].includes(deck.dataset.state) || Date.now() - lastActivity < IDLE_MS) return;
+  compensate(null);
   spin(null);
   idleDialog.showModal();
 }
@@ -236,6 +208,7 @@ idleDialog.addEventListener('click', event => {
 idleDialog.addEventListener('cancel', event => event.preventDefault());
 document.addEventListener('pointerdown', () => { lastActivity = Date.now(); });
 document.addEventListener('visibilitychange', () => {
+  compensate(null);
   spin(null);
   if (document.hidden) return;
   resumeAudio();
@@ -243,15 +216,18 @@ document.addEventListener('visibilitychange', () => {
   checkIdle();
 });
 
+setup.addEventListener('cancel', event => event.preventDefault());
+setup.showModal();
 if (!window.isSecureContext) {
   button.hidden = true;
   bilingual(status, 'モーションを使うには HTTPS で開いてください。', 'Open this page over HTTPS to use motion.');
 } else {
-  spinPrompt();
+
   if (debug) debug.hidden = false;
 }
 
 button.addEventListener('click', async () => {
+  status.textContent = '準備中';
   button.disabled = true;
   try {
     // Both permission requests and the audio unlock must begin inside the click.
@@ -279,6 +255,7 @@ button.addEventListener('click', async () => {
     button.hidden = true;
     void holdScreen();
     window.addEventListener('devicemotion', sampleMotion);
+    setup.close();
     setInterval(checkIdle, 1000);
     state('ready');
   } catch {
